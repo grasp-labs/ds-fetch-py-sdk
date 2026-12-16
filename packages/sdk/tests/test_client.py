@@ -243,12 +243,18 @@ def test_ask_translates_with_tools_then_queries():
     def handler(req):
         if str(req.url) == f"{TOOLS}/tools/text_to_sql/invoke/":
             body = json.loads(req.content)
-            assert body["input"] == {"question": "headcount?", "datasets": ["gold.a"]}
+            assert body["input"] == {"question": "headcount?", "datasets": ["/datasets/gold/a", "/datasets/silver/p/j"]}
             return httpx.Response(200, json={"tool_use_id": body["tool_use_id"], "output": "```sql\nSELECT 1\n```"})
         assert json.loads(req.content) == {"sql": "SELECT 1"}
         return httpx.Response(200, json=RESULT)
 
-    assert make(handler).ask("headcount?", datasets=["gold.a"]).sql == "SELECT 1"
+    assert make(handler).ask("headcount?", datasets=["gold.a", "silver.p/j"]).sql == "SELECT 1"
+
+
+@pytest.mark.parametrize("name", ["gold", "gold.", ".a", "/datasets/gold/a"])
+def test_sql_refuses_what_is_not_a_dataset_name(name):
+    with pytest.raises(ValueError, match="is not a dataset name"):
+        make(lambda req: pytest.fail("nothing is sent")).sql("headcount?", datasets=[name])
 
 
 def test_health_is_unauthenticated():

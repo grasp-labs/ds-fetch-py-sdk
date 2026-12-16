@@ -38,6 +38,14 @@ def _default_auth(env: Environment) -> httpx.Auth:
     return cached_session(env) or BrowserLogin()
 
 
+def _path(name: str) -> str:
+    """The path ds-tools knows a dataset by: `gold.<id>` is `/datasets/gold/<id>`."""
+    layer, _, rest = name.partition(".")
+    if not layer or not rest:
+        raise ValueError(f"{name!r} is not a dataset name; use Dataset.name, e.g. gold.<dataset-id>")
+    return f"/datasets/{layer}/{rest}"
+
+
 class Fetch:
     """Client for AI Commons Fetch: read-only SQL over your tenant data lake.
 
@@ -99,10 +107,10 @@ class Fetch:
         return Validation.parse(self._request("POST", self._url("/query/validate/"), json={"sql": sql}, fresh=fresh).json())
 
     def sql(self, question: str, *, datasets: Sequence[str] = ()) -> str:
-        """Translate a natural-language question to SQL with ds-tools."""
+        """Translate a natural-language question to SQL with ds-tools. `datasets` are names, as `Dataset.name`."""
         payload: dict[str, Any] = {"question": question}
         if datasets:
-            payload["datasets"] = list(datasets)
+            payload["datasets"] = [_path(name) for name in datasets]
         return _FENCE.sub("", self.tools.invoke(self.sql_tool, payload).output.strip())
 
     def ask(self, question: str, *, datasets: Sequence[str] = (), fresh: bool = False) -> QueryResult:
